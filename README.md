@@ -1,104 +1,153 @@
-# Tidsrekkeprosjekt: norske strømpriser
+# Daily Electricity Price Forecasting in Norway
 
-Bruk statsmodels til AR/MA/ARMA/ARIMA og VAR, og utvikle analyse, databehandling og evaluering steg for steg.
+A notebook-based time-series project investigating daily average spot prices in **NO3 (Central Norway)**. The project compares classical forecasting models with simple benchmarks and examines whether a GARCH extension improves forecast uncertainty estimates.
 
-Malen inneholder fungerende hjelpefunksjoner og en syntetisk demo. Den inneholder
-ikke ferdig datainnhenting, modellvalg, valideringsresultater eller sluttanalyse.
+Two questions guide the analysis:
 
-## 1. Åpne i VS Code
+1. Can AR, ARMA, ARIMA or VAR improve one-day-ahead price forecasts over the last observed price?
+2. Can time-varying volatility improve prediction intervals around a fixed mean forecast?
 
-Pakk ut ZIP-filen. Velg **File > Open Folder** og åpne `tidsrekkeprosjekt`, altså
-mappen som inneholder denne README-en, `src` og `requirements.txt`.
-Installer VS Code-utvidelsene **Python** og **Jupyter** fra Microsoft.
+## Main results
 
-## 2. Opprett et virtuelt miljø
+The final evaluation covers **355 days, from 1 January to 21 December 2026**. Specifications were selected using 2025 validation data and refitted on 2022–2025 before testing.
 
-Bruk Python 3.11 eller nyere. Kjør fra prosjektroten i VS Code-terminalen.
-
-Windows:
-```powershell
-py -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m src.main --demo
-```
-
-macOS/Linux:
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m src.main --demo
-```
-
-Disse kommandoene virker uten å aktivere miljøet. Det unngår problemer med
-PowerShells regler for kjøring av aktiveringsskript.
-
-Velg deretter **Ctrl+Shift+P > Python: Select Interpreter** og Python fra `.venv`.
-Velg det samme miljøet som kernel via **Select Kernel** i hver notebook [1].
-Når dette er satt, kan du kjøre `python -m src.main --demo` i en ny terminal som
-bruker miljøet. Bruk de eksplisitte Python-stiene over hvis du er usikker.
-
-## 3. Hva ligger hvor?
-
-| Mappe/fil | Ansvar |
+| Experiment | Test-period finding |
 |---|---|
-| `data/raw/` | Uendrede JSON-responser fra datakilden |
-| `data/processed/` | Kontrollerte døgnpriser, klare til analyse |
-| `notebooks/01_datautforskning.ipynb` | Plott, datakvalitet, ACF/PACF og stasjonaritet |
-| `notebooks/02_modeller.ipynb` | ARIMA/VAR, parameterestimater og AIC/BIC |
-| `notebooks/03_evaluering.ipynb` | Validering og rullerende prognoser |
-| `src/config.py` | Stier, prisområder, horisonter og datodeling |
-| `src/data.py` | CSV-lesing, datokontroll og datodeling |
-| `src/models.py` | Små funksjoner rundt statsmodels [2,3] |
-| `src/features.py` | Historiske forklaringsvariabler for senere ML-del |
-| `src/evaluation.py` | Referansemodell, MAE/RMSE og evalueringssløyfe |
-| `src/plots.py` | ACF/PACF-figurer |
-| `src/main.py` | En enkel kjørbar inngang til prosjektet |
-| `outputs/` | Genererte figurer, tabeller og eventuelle modeller |
-| `reports/resultater.md` | Kort rapport du fyller ut underveis |
-| `.vscode/` | Anbefalte utvidelser og kjøreoppsett |
+| Point forecasts | ARIMA(2,1,1) reduces MAE by **6.14%** and RMSE by **7.51%** relative to the last-observed-price benchmark. |
+| Prediction intervals | GARCH(1,1), around the same ARMA(2,1) mean as its constant-variance reference, reduces mean interval score by **11.5%**. |
 
-Bruk notebooks til å tenke og utforske. Flytt kode til `src` når du bruker den
-flere steder. Ikke lag et stort rammeverk før du trenger det.
+### Price forecasts
 
-## 4. Begynn her
+All errors below are in EUR/kWh. Lower MAE and RMSE are better.
 
-1. Kjør demoen og kontroller at du får `demo_acf_pacf.png` i `outputs/figures/`.
-2. Åpne notebook 01. Den bruker tydelig merkede syntetiske data hvis egen CSV mangler.
-3. Hent først én uke strømpriser i NO3. Utvikle innhentingen i `src/data.py`.
-4. Lag døgnsnitt etter reglene i `data/README.md`, og hent deretter flere områder/år.
-5. Lag `data/processed/daily_prices.csv`. Juster datoene i `src/config.py` ved behov.
-6. Utforsk kun treningsdata. Vurder stasjonaritet før ARMA og standard VAR.
-7. Bruk notebook 02 til kandidater og notebook 03 til sammenligning på validering.
-8. Frys valgene før slutt-test. Fyll ut rapporten og README med faktiske resultater.
+| Model | MAE | RMSE |
+|---|---:|---:|
+| **ARIMA(2,1,1)** | **0.015794** | **0.022185** |
+| Last observed price | 0.016828 | 0.023986 |
+| Same weekday last week | 0.025836 | 0.036170 |
 
-## 5. Modeller og evaluering
+### Uncertainty forecasts
 
-`fit_arima(y_train, order=(p,d,q))` håndterer AR, MA, ARMA og ARIMA gjennom
-statsmodels [2]. AIC/BIC ligger i resultatobjektet. `fit_var(Y_train, lags=2)`
-forventer en flerkolonnetabell med serier som er passende behandlet for stasjonaritet [3].
+Both methods use nominal 95% intervals around an identical **ARMA(2,1)** point forecast.
 
-`rolling_forecast` er en grunnsløyfe for én responsserie. Bruk den med ARIMA eller
-referansemodellen. Den passer ikke direkte til VAR eller læringsmodeller ennå:
-utvid den til å gi historikk for alle områder, men lagre og score samme NO3-mål.
-Evaluer hver horisont separat. Funksjonen gjør ikke hyperparametersøk.
-Ved nye treningsrader med mål `y(t+h)` må måldatoen være kjent på treningstidspunktet.
+| Variance method | Coverage | Mean width | Mean interval score |
+|---|---:|---:|---:|
+| Constant variance | 88.17% | 0.070973 | 0.148854 |
+| **GARCH(1,1)** | **92.68%** | 0.088136 | **0.131697** |
 
-Bibliotekene håndterer estimeringen. Ditt arbeid er særlig datakontroll,
-modellbegrunnelse, referanser, rettferdig evaluering og tolkning av resultatene.
+GARCH increases average width by approximately **24.2%** while reducing penalties for missed observations enough to improve the overall interval score. Coverage nevertheless remains below 95%, and improvements are not uniform across months.
 
-## 6. Reproduserbarhet
+**These are separate experiments.** GARCH does not change the ARMA point forecast in this two-stage setup. Its intervals are not attached to the selected ARIMA forecast, and the project does not evaluate a jointly estimated ARIMA–GARCH model.
 
-Kjør alle kommandoer fra prosjektroten. Etter installasjon kan du fryse versjonene:
+## Notebook guide
+
+The notebooks contain the main explanations, figures and interpretations. Read or run them in this order:
+
+| Notebook | Contents |
+|---|---|
+| [01 — Data exploration](notebooks/01_dataexploration.ipynb) | Data checks, price levels and changes, rolling summaries, extreme observations, calendar patterns, ACF/PACF, ADF/KPSS and relationships between areas. |
+| [02 — Model development and validation](notebooks/02_modeller.ipynb) | Candidate fitting, residual diagnostics, VAR, two-stage GARCH, one-day validation and saved final model choices. |
+| [03 — Final evaluation](notebooks/03_evaluering.ipynb) | Refit of selected specifications, sequential test forecasts, point accuracy, interval quality and project conclusions. |
+
+## Data and forecast definition
+
+Data are retrieved from the [Hva koster strømmen API](https://www.hvakosterstrommen.no/strompris-api), using the `EUR_per_kWh` field for NO1, NO3 and NO5. NO3 is the target; NO1 provides the additional series in the VAR comparison. The API documents that prices exclude VAT and electricity support has not been deducted.
+
+The processed dataset contains **1,816 consecutive delivery dates**, from 2022-01-01 to 2026-12-21. Daily prices are duration-weighted averages of the source intervals. Timestamps are processed in UTC, while delivery-day boundaries use `Europe/Oslo` to accommodate daylight-saving transitions. Raw responses are cached by date and area. The processing checks coverage, gaps and overlaps and applies a narrowly defined autumn-overlap correction documented in notebook 01.
+
+Prices are indexed by **delivery date**, not publication time. The intended forecast for delivery day D is issued on D−1 before publication of D's day-ahead prices, using published prices through delivery day D−1. Historical availability at that origin is an explicit assumption: the daily CSV does not record publication timestamps.
+
+## Methodology
+
+| Phase | Estimation data | Evaluation data |
+|---|---|---|
+| Training analysis | 2022–2024 | Training diagnostics |
+| Validation | 2022–2024 | 2025 |
+| Final test | Refit once on 2022–2025 | 2026-01-01–2026-12-21 |
+
+The candidates are AR(1), ARMA(1,1), ARMA(2,1), ARIMA(2,1,1) and a two-area VAR. The training BIC rule selects VAR(3) in levels; its stationarity limitations are discussed in notebook 02. Benchmarks use the last observed price and the same weekday's price from the previous week.
+
+The volatility extension fits a zero-mean Gaussian GARCH(1,1) to ARMA(2,1) training residuals. This is a two-stage plug-in procedure, with the mean coefficients held fixed.
+
+Within validation and testing, coefficients remain fixed while histories, filter states and GARCH variances update daily. Each forecast is issued before its target observation is used. Models are compared on identical dates within each evaluation period.
+
+Point forecasts use MAE, RMSE and mean error. Uncertainty forecasts use coverage, interval width and interval score, which penalises both excessive width and observations outside the interval. The final test assesses the frozen choices rather than selecting new models.
+
+## Project files
+
+| Path | Purpose |
+|---|---|
+| `notebooks/` | The three analysis notebooks |
+| `src/config.py` | Paths, price areas and chronological split dates |
+| `src/data.py` | API collection, caching, daily aggregation, loading and splitting |
+| `src/__init__.py` | Python package marker |
+| `data/raw/` | Cached daily API responses |
+| `data/processed/daily_prices.csv` | Frozen daily dataset used by the notebooks |
+| `outputs/tables/model_development/` | Experiment records and `final_design.json` |
+| `outputs/tables/one_day_validation/` | Optional validation exports |
+| `outputs/tables/final_test/` | Final test forecasts, scores and design record |
+
+## Running the analysis
+
+### 1. Prepare the environment
+
+The reported analysis used Python 3.11. Create a virtual environment from the project root:
+
 ```bash
-python -m pip freeze > requirements-lock.txt
+python -m venv .venv
 ```
-Bruk Python fra `.venv` også her. Ikke ta med `.venv`, rådata eller store genererte
-filer i Git; `.gitignore` er satt opp for dette. Ta vare på viktige resultattabeller
-og figurer separat eller legg bevisst utvalgte små filer i Git når analysen er ferdig.
 
-## Dokumentasjon
+Activate it on Windows PowerShell:
 
-[1] https://code.visualstudio.com/docs/python/environments
-[2] https://www.statsmodels.org/stable/generated/statsmodels.tsa.arima.model.ARIMA.html
-[3] https://www.statsmodels.org/stable/vector_ar.html
-Datakilde: https://www.hvakosterstrommen.no/strompris-api
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Or on macOS/Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Install the required packages:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Use this environment as the notebook kernel in VS Code with the Python and Jupyter extensions. Alternatively, launch `jupyter lab` from the project root.
+
+### 2. Prepare the data
+
+Place the frozen dataset at `data/processed/daily_prices.csv`. It must have the columns `date,NO1,NO3,NO5`, with one row per local delivery date and prices in EUR/kWh.
+
+To rebuild the dataset from the API, run from the project root:
+
+```bash
+python -m src.data
+```
+
+The collection script's main block defines the requested range. The supplied version requests 2022-01-01 through 2026-12-21, reuses cached JSON files and replaces the processed CSV after successful completion. A full uncached download requires many requests. Use the frozen CSV to reproduce the reported extract; a fresh API download may differ.
+
+### 3. Run the notebooks in order
+
+1. **Notebook 01:** restart the kernel and run all cells to check the dataset and reproduce the exploratory analysis.
+2. **Notebook 02:** run the training and validation sections. The reported final choices are `SELECTED_POINT_MODEL = "ARIMA211"` and `SELECTED_INTERVAL_METHOD = "ARMA_GARCH11"`. Run the final save cell with `SAVE_FINAL_DESIGN = True` to create `outputs/tables/model_development/final_design.json`.
+3. **Notebook 03:** restart its kernel and run all cells. It reads the saved choices, checks the development-data fingerprint, refits the required models and evaluates the held-out dates.
+
+Validation table exports are controlled by `EXPORT_VALIDATION`; test exports by `EXPORT_TEST`. Changing the dataset or configuration requires rerunning the relevant preceding stages. Do not change model choices in response to test results and continue describing that period as untouched testing.
+
+## Limitations
+
+- Results concern one target area, one-day forecasts and one partial-year test period; no formal significance claim is made for score improvements.
+- Residual dependence and heavy tails remain. The Gaussian prediction intervals under-cover on the test period.
+- GARCH persistence is near the integrated boundary, so a stable long-run variance is not well established.
+- The two-stage procedure omits parameter uncertainty and is not joint ARMA–GARCH estimation.
+- A stable fitted level VAR does not prove stationarity of the observed joint process.
+- The collection script does not log retrieval dates or publication timestamps. Data handling and availability assumptions are documented in notebook 01.
+
+## Tools
+
+Python, pandas, NumPy, SciPy, Matplotlib, statsmodels, arch and Jupyter. Statistical estimation uses established libraries; the project brings together data preparation, diagnostics, sequential evaluation and interpretation.
+
+**Author:** Eirik Rokk Bache
